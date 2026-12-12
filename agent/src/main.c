@@ -125,7 +125,7 @@ static void emit_sample(const struct ifinfomsg *ifi, const char *name, unsigned 
 static void parse_link(const struct nlmsghdr *h, bool event) {
     if (h->nlmsg_len < NLMSG_LENGTH(sizeof(struct ifinfomsg))) return;
     const struct ifinfomsg *ifi = (const struct ifinfomsg *)NLMSG_DATA(h);
-    const struct rtattr *a = IFLA_RTA(ifi); int left = IFLA_PAYLOAD(h);
+    const struct rtattr *a = IFLA_RTA(ifi); unsigned int left = (unsigned int)IFLA_PAYLOAD(h);
     char name[IFNAMSIZ + 1U] = "unknown"; unsigned int mtu = 0U;
     unsigned char oper = IF_OPER_UNKNOWN; struct rtnl_link_stats64 stats;
     memset(&stats, 0, sizeof(stats)); bool has_stats = false;
@@ -168,7 +168,7 @@ static int snapshot(int fd) {
         if (ready < 0) { if (errno == EINTR) continue; return -1; }
         if (ready == 0) { errno=ETIMEDOUT; return -1; }
         ssize_t got=recv(fd,buf,sizeof(buf),0); if (got < 0) { if (errno==EINTR) continue; return -1; }
-        int left=(int)got;
+        unsigned int left=(unsigned int)got;
         for (struct nlmsghdr *h=(struct nlmsghdr *)buf; NLMSG_OK(h,left); h=NLMSG_NEXT(h,left)) {
             if (h->nlmsg_seq == req.h.nlmsg_seq) {
                 if (h->nlmsg_type == NLMSG_DONE) { done=true; break; }
@@ -199,7 +199,8 @@ static int arguments(int argc,char **argv) {
             const char *v=argv[++i]; if (strlen(v)>=sizeof(pid_path)) return -1; snprintf(pid_path,sizeof(pid_path),"%s",v);
         } else if (strcmp(argv[i],"--interval")==0 && i+1<argc) {
             char *end=NULL; unsigned long v=strtoul(argv[++i],&end,10);
-            if (end==argv[i] || *end!='\0' || v==0UL || v>3600UL) return -1; interval_seconds=(unsigned int)v;
+            if (end==argv[i] || *end!='\0' || v==0UL || v>3600UL) return -1;
+            interval_seconds=(unsigned int)v;
         } else return -1;
     }
     return 0;
@@ -217,7 +218,7 @@ int main(int argc,char **argv) {
         struct pollfd p={.fd=fd,.events=POLLIN,.revents=0}; int ready=poll(&p,1,(int)(interval_seconds*1000U));
         if (ready>0 && (p.revents&POLLIN)) {
             char buf[BUF_SIZE]; ssize_t got=recv(fd,buf,sizeof(buf),0);
-            if (got>0) { int left=(int)got; for (struct nlmsghdr *h=(struct nlmsghdr *)buf;NLMSG_OK(h,left);h=NLMSG_NEXT(h,left))
+            if (got>0) { unsigned int left=(unsigned int)got; for (struct nlmsghdr *h=(struct nlmsghdr *)buf;NLMSG_OK(h,left);h=NLMSG_NEXT(h,left))
                 if (h->nlmsg_seq==0U && (h->nlmsg_type==RTM_NEWLINK || h->nlmsg_type==RTM_DELLINK)) parse_link(h,true); }
         } else if (ready<0 && errno!=EINTR) { fprintf(stderr,"netlink poll error: %s\n",strerror(errno)); break; }
     }
