@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NetSentinel link event",
+  "type": "object",
+  "required": ["schema_version","message_type","device_id","source","interface_name","ifindex","previous_oper_state","current_oper_state","observed_at","collected_at"],
+  "properties": {
+    "schema_version": {"const":"1.0"},
+    "message_type": {"const":"link_event"},
+    "device_id": {"type":"string","minLength":1},
+    "source": {"type":"string"},
+    "interface_name": {"type":"string","minLength":1},
+    "ifindex": {"type":"integer"},
+    "mtu": {"type":"integer","minimum":0},
+    "previous_oper_state": {"enum":["UP","DOWN","UNKNOWN"]},
+    "current_oper_state": {"enum":["UP","DOWN","UNKNOWN"]},
+    "observed_at": {"type":"string","format":"date-time"},
+    "collected_at": {"type":"string","format":"date-time"}
+  }
+}
