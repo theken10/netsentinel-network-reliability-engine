@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NetSentinel interface sample",
+  "type": "object",
+  "required": ["schema_version","message_type","device_id","source","interface","observed_at","collected_at","counters"],
+  "properties": {
+    "schema_version": {"const":"1.0"},
+    "message_type": {"const":"interface_sample"},
+    "device_id": {"type":"string","minLength":1},
+    "source": {"type":"string"},
+    "interface": {"type":"object","required":["name","ifindex","admin_state","oper_state","mtu"],
+      "properties":{"name":{"type":"string"},"ifindex":{"type":"integer"},
+      "admin_state":{"enum":["UP","DOWN"]},"oper_state":{"enum":["UP","DOWN","UNKNOWN"]},"mtu":{"type":"integer","minimum":0}}},
+    "observed_at":{"type":"string","format":"date-time"},
+    "collected_at":{"type":"string","format":"date-time"},
+    "counters":{"type":"object","required":["rx_bytes","tx_bytes","rx_packets","tx_packets","rx_errors","tx_errors","rx_dropped","tx_dropped"],
+      "properties":{"rx_bytes":{"type":["integer","null"],"minimum":0},"tx_bytes":{"type":["integer","null"],"minimum":0},
+      "rx_packets":{"type":["integer","null"],"minimum":0},"tx_packets":{"type":["integer","null"],"minimum":0},
+      "rx_errors":{"type":["integer","null"],"minimum":0},"tx_errors":{"type":["integer","null"],"minimum":0},
+      "rx_dropped":{"type":["integer","null"],"minimum":0},"tx_dropped":{"type":["integer","null"],"minimum":0}}}
+  }
+}
