@@ -123,3 +123,7 @@ GitHub Actions verifies three layers on Ubuntu:
 - Isolated Linux end-to-end smoke test: creates the three namespaces, confirms the C collector's interface samples reach the FastAPI/SQLite backend, injects a link-down fault, verifies a LINK_DOWN alert, restores the link, and verifies alert resolution.
 
 The automated runner test does not replace reproducing the setup on the developer's own WSL/Linux machine. Record local demo output and screenshots before presenting a personal machine run as verified.
+
+## Reliability engineering extension
+
+A standalone Python package now demonstrates bounded exponential-backoff retries and a thread-safe in-process circuit breaker, with deterministic unit tests. See [the extension design and validation plan](docs/oracle-reliability-extension.md). Run `pytest -q tests/test_reliability_lab.py` after installing pytest. These primitives are a learning-lab component; the circuit breaker is process-local and retries should only wrap operations safe to repeat.
