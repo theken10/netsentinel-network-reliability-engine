@@ -117,4 +117,9 @@ CI builds the C agent and runs Python tests. Linux-only collector and namespace 
 
 ## Validation status
 
-Code commits and passing tests are separate milestones. The local Linux build, namespace tests and end-to-end incident demo still need to be run and recorded.
+GitHub Actions verifies three layers on Ubuntu:
+- CMake configuration and C11 collector compilation.
+- Python backend unit tests.
+- Isolated Linux end-to-end smoke test: creates the three namespaces, confirms the C collector's interface samples reach the FastAPI/SQLite backend, injects a link-down fault, verifies a LINK_DOWN alert, restores the link, and verifies alert resolution.
+
+The automated runner test does not replace reproducing the setup on the developer's own WSL/Linux machine. Record local demo output and screenshots before presenting a personal machine run as verified.
