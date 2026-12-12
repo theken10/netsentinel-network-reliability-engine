@@ -2,66 +2,41 @@
 
 **Linux Network Reliability, Telemetry & Fault Diagnostics Platform**
 
-NetSentinel is an independent systems-engineering portfolio project. It observes a disposable Linux network lab, collects interface state/counters through Linux rtnetlink, and uses a Python service to derive metrics and surface evidence-backed alerts.
+NetSentinel is an independent systems-engineering portfolio project. It observes a disposable Linux network lab, collects interface state and counters through Linux rtnetlink, and uses a Python service to derive metrics and publish evidence-backed alerts.
 
-> This is **not Cisco IOS XE**, Cisco proprietary software, or a production network controller. The Linux namespaces below are virtual Linux interfaces, not Cisco devices. Collection is read-only; lab faults are explicitly allow-listed and confined to the project's namespaces.
+> This is not Cisco IOS XE, Cisco proprietary software, or a production network controller. Linux namespaces are virtual Linux interfaces, not Cisco devices. The collector is read-only; the fault scripts are confined to the project's namespaces.
 
-## What this MVP contains
+## MVP components
 
-- C11 Linux collector using `NETLINK_ROUTE` for interface snapshots and link notifications.
-- JSON Lines telemetry sent to a local Unix-domain socket.
-- Python/FastAPI ingestion service with SQLite persistence.
-- Deterministic link-down and counter-delta checks. Missing or discontinuous counter data is not treated as zero.
-- Namespace-only lab scripts for a client–router–server virtual topology and controlled faults.
-- Unit tests and GitHub Actions workflow.
-
-## Architecture
-
-```text
-Linux network namespaces / veth lab
-          |
-          v
-C collector (NETLINK_ROUTE)
-  RTM_GETLINK + RTMGRP_LINK
-          |
-          | JSONL over /run/netsentinel/agent.sock
-          v
-Python ingestion service (FastAPI)
-  validation -> SQLite -> counter deltas -> rules -> alerts
-          |
-          v
-Read-only REST API / OpenAPI docs
-```
+- C11 collector using NETLINK_ROUTE (RTM_GETLINK snapshots and RTMGRP_LINK notifications).
+- JSON Lines telemetry over a local Unix-domain socket.
+- FastAPI ingestion and query API with SQLite persistence.
+- Counter-delta handling that marks missing/reset counters unknown rather than zero.
+- Deterministic link-down, error and drop alerts with deduplication and recovery.
+- Three-namespace client-router-server lab and six controlled scenarios.
+- Python unit tests and GitHub Actions build/test workflow.
 
 ## Requirements
 
-- Ubuntu 24.04 LTS (or a recent Linux distribution with rtnetlink support)
-- CMake, GCC/Clang, Python 3.11+
-- `iproute2`; `tc` for netem scenarios
-- Root privileges only for creating/removing the isolated network namespaces and injecting lab faults
+Ubuntu 24.04 LTS or recent Linux, GCC/Clang, CMake, Python 3.11+, iproute2, and root access only for namespace setup and lab faults.
 
-## Quick start
+## Setup
 
-### 1. Build the collector
-
+### Build the C collector
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake python3-venv iproute2 iputils-ping
 cmake -S agent -B build
-cmake --build build --config Release
+cmake --build build --parallel 2
 ```
 
-### 2. Create and verify the isolated lab
-
+### Create and verify the isolated lab
 ```bash
 sudo bash lab/scripts/setup_lab.sh
 sudo bash lab/scripts/verify_lab.sh
 ```
 
-The scripts only create the fixed `ns-client`, `ns-r1`, and `ns-server` namespaces and their project veth links. They refuse to take ownership of pre-existing namespaces.
-
-### 3. Start the API
-
+### Start the backend
 ```bash
 cd backend
 python3 -m venv .venv
@@ -70,39 +45,56 @@ pip install -e '.[dev]'
 uvicorn netsentinel.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 4. Start the C collector
-
-In another terminal:
-
+### Start the C collector inside the router namespace
+From a second terminal at the repository root:
 ```bash
-sudo ./build/netsentinel-agent --socket /run/netsentinel/agent.sock --device-id lab-r1 --interval 5
+sudo ip netns exec ns-r1 ./build/netsentinel-agent --socket /tmp/netsentinel.sock --device-id lab-r1 --interval 5
 ```
 
-The collector connects to the local socket and publishes interface snapshots and link events. The API listens only on loopback by default.
-
-### 5. Inspect telemetry
-
+### Query the API
 ```bash
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/api/v1/interfaces
 curl http://127.0.0.1:8000/api/v1/alerts
+curl http://127.0.0.1:8000/api/v1/events
 ```
 
-### 6. Exercise a lab-only fault
-
+### Run lab-only fault scenarios
 ```bash
 sudo bash lab/scripts/scenarios/link_down.sh down
-sleep 3
 sudo bash lab/scripts/scenarios/link_down.sh up
+sudo bash lab/scripts/scenarios/packet_loss.sh apply
+sudo bash lab/scripts/scenarios/packet_loss.sh clear
+sudo bash lab/scripts/scenarios/latency.sh apply
+sudo bash lab/scripts/scenarios/latency.sh clear
+sudo bash lab/scripts/scenarios/bandwidth.sh apply
+sudo bash lab/scripts/scenarios/bandwidth.sh clear
+sudo bash lab/scripts/scenarios/route_interruption.sh remove
+sudo bash lab/scripts/scenarios/route_interruption.sh restore
 ```
 
-Then inspect alerts and telemetry through the API. Other scenario scripts are provided for packet loss, latency, bandwidth shaping, and route interruption. Run them only against this disposable lab.
+Collector interruption:
+```bash
+sudo bash lab/scripts/scenarios/collector_disconnect.sh stop
+sudo bash lab/scripts/scenarios/collector_disconnect.sh start
+```
+The start command runs the collector in the foreground.
 
-### 7. Clean up
-
+### Clean up
 ```bash
 sudo bash lab/scripts/cleanup_lab.sh
 ```
+
+## API routes
+
+- GET /health
+- GET /api/v1/interfaces
+- GET /api/v1/interfaces/{device_id}/{interface_name}/samples
+- GET /api/v1/alerts
+- GET /api/v1/incidents
+- GET /api/v1/events
+- POST /api/v1/ingest
+- POST /api/v1/alerts/{alert_id}/acknowledge
 
 ## Tests
 
@@ -111,18 +103,18 @@ cd backend
 pytest
 ```
 
-C build and Python tests are also run by GitHub Actions. Linux-only collector and namespace behaviour must be verified on an actual Linux/WSL2 environment before claiming a successful end-to-end run.
+CI builds the C agent and runs Python tests. Linux-only collector and namespace behaviour must be verified on an actual Linux/WSL2 instance before claiming an end-to-end pass.
 
 ## Safety and limitations
 
-- Never run the lab scripts against physical host interfaces or a production network.
+- Never run lab faults on host physical interfaces or production networks.
 - No arbitrary shell-command API exists.
-- The API is local-only by default. Do not expose it publicly without authentication and TLS.
-- The initial rules are deterministic heuristics, not a trained ML model or a guarantee of root cause.
-- Linux interface counters differ from hardware/platform-specific counters on network devices.
-- Cisco IOS XE, gNMI, NETCONF, RESTCONF, and YANG integration are **not implemented or tested** in this MVP.
-- Do not add performance, accuracy, coverage, or deployment claims until measured.
+- Keep the API on loopback; do not expose it publicly without authentication and TLS.
+- Rules are deterministic heuristics, not a trained ML model or a guarantee of root cause.
+- Linux interface counters are not identical to Cisco hardware counters.
+- IOS XE, gNMI, NETCONF, RESTCONF and YANG integration are not implemented or tested.
+- Do not publish performance, accuracy, coverage or deployment numbers without measured evidence.
 
-## Current validation status
+## Validation status
 
-This repository is being built in milestones. CI results and local Linux test evidence are the source of truth; a code upload alone is not proof that the system has run successfully.
+Code commits and passing tests are separate milestones. The local Linux build, namespace tests and end-to-end incident demo still need to be run and recorded.
