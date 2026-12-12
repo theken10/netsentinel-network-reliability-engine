@@ -2,7 +2,7 @@
 #include <errno.h>
 #include <linux/if_link.h>
 #include <linux/rtnetlink.h>
-#include <net/if.h>
+#include <linux/if.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
